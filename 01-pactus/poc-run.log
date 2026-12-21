@@ -1,0 +1,70 @@
+# Pactus PoC 执行记录
+
+- 执行日期：2026-12-21
+- Go 环境：`go version go1.27.5 windows/amd64`
+- 工作目录：Pactus 源码根目录（基线提交 `04849a35496d8d852e47b73996dec8f05f899fcf`）
+- 测试文件：`poc/`
+- 执行方式：将对应测试文件放入源码对应的 Go 包目录后，从 Pactus 源码根目录逐条执行；每条使用 `-mod=readonly`、`-count=1` 和单测超时。
+
+## 测试结果
+
+1. F-01 提案处理器测试
+   - 命令：`go test -mod=readonly -run '^TestM3F01FutureProposalUpdatesProtocolVersion$' -count=1 -timeout 60s -v ./sync`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3F01FutureProposalUpdatesProtocolVersion (1.61s)`
+   - 摘要：未来高度提案进入处理器，目标地址收到最新协议版本更新。
+
+2. F-01 防火墙未来提案测试
+   - 命令：`go test -mod=readonly -run '^TestM3F01FutureProposalPassesFirewall$' -count=1 -timeout 60s -v ./sync/firewall`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3F01FutureProposalPassesFirewall (0.03s)`
+   - 摘要：未来高度、与 proposer 不匹配的签名提案得到 `network.Propagate`。
+
+3. F-02 rogue-key Hello 测试
+   - 命令：`go test -mod=readonly -run '^TestM3F02RogueKeyHelloUpdatesVictim$' -count=1 -timeout 60s -v ./sync`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3F02RogueKeyHelloUpdatesVictim (1.61s)`
+   - 摘要：rogue-key 聚合签名 Hello 通过 `BasicCheck`，目标地址收到协议版本更新。
+
+4. F-03 区块版本门控测试
+   - 命令：`go test -mod=readonly -run '^TestM3F03BlockVersionUpgradeBypass$' -count=1 -timeout 60s -v ./state`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3F03BlockVersionUpgradeBypass (0.13s)`
+   - 摘要：支持率低于 75% 时，版本 4 状态下提交版本 5 区块成功；日志显示 `block version updated ... from=4 to=5`。
+
+5. M2-01 BlocksResponse 缓存投毒测试
+   - 命令：`go test -mod=readonly -run '^TestM3M2_01BlocksResponseCachePoison$' -count=1 -timeout 60s -v ./sync`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3M2_01BlocksResponseCachePoison (1.67s)`
+   - 摘要：三次响应后 H/H+1 伪缓存占位，合法 H/H+1 公告未替换缓存。
+
+6. M2-02 交易池 sandbox 回滚测试
+   - 命令：`go test -mod=readonly -run '^TestM3M2_02FailedBondPollutesTxPoolSandbox$' -count=1 -timeout 60s -v ./txpool`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3M2_02FailedBondPollutesTxPoolSandbox (0.03s)`
+   - 摘要：失败 bond 留下 validator，正常首笔 bond 被已有公钥阻断；重置 sandbox 后可进入交易池。
+
+7. M2-03 重复交易消息测试
+   - 命令：`go test -mod=readonly -run '^TestM3M2_03DuplicateTransactionsPassBasicCheck$' -count=1 -timeout 120s -v ./sync/bundle/message`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3M2_03DuplicateTransactionsPassBasicCheck (3.27s)`
+   - 摘要：同一交易的 1000 个独立解码副本放入一个 `TransactionsMessage`，`BasicCheck` 返回 nil。
+
+8. M2-04 防火墙共识预算测试
+   - 命令：`go test -mod=readonly -run '^TestM3M2_04ConsensusBudgetReturnsDropButConsume$' -count=1 -timeout 60s -v ./sync/firewall`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3M2_04ConsensusBudgetReturnsDropButConsume (0.38s)`
+   - 摘要：100 条当前高度伪造投票得到 `Drop`，第 101 条得到 `DropButConsume`。
+
+9. M2-04 DropButConsume 本地处理测试
+   - 命令：`go test -mod=readonly -run '^TestM3M2_04DropButConsumeQueuesLocalMessage$' -count=1 -timeout 60s -v ./network`
+   - 退出码：0
+   - 结果：`--- PASS: TestM3M2_04DropButConsumeQueuesLocalMessage (0.05s)`
+   - 摘要：validator 对 `DropButConsume` 返回 `ValidationIgnore`，本地 pipeline 收到该 `GossipMessage`。
+
+## 汇总
+
+- 执行测试：9 条。
+- 通过：9 条。
+- 失败：0 条。
+- 超时：0 条。
